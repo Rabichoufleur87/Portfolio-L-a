@@ -19,13 +19,13 @@ FONTS = [FD + "RubikDirt-Regular.ttf", FD + "RubikDistressed-Regular.ttf", FD + 
          FD + "RubikDistressed-Regular.ttf", FD + "BlackOpsOne-Regular.ttf", FD + "PermanentMarker-Regular.ttf"]
 
 CARDS = {
-    "grand-mere": dict(img="grandma", title=["GRAND", "MÈRE"], boxes=[(198, 245, 60), (255, 255, 255), (17, 17, 17), (255, 63, 164)],
-                       box=(100, 0, 500, 559), eyes=(300, 207), star_rot=14, seed=7, clean_cig=True, cell=11, edgec=15, edgeb=105),
+    "grand-mere": dict(img="grandma", title=["GRAND", "MÈRE"], boxes=[(221, 50, 130), (192, 197, 207), (201, 160, 66), (17, 17, 17), (255, 255, 255)],
+                       box=(100, 0, 500, 559), eyes=(300, 207), star_rot=14, seed=7, clean_cig=True, cell=11, edgec=15, edgeb=105, lum=True),
     "fils":       dict(img="boy", title=["LE", "FILS"], boxes=[(200, 60, 160), (112, 66, 168), (46, 150, 200), (232, 222, 70), (17, 17, 17), (255, 255, 255)],
                        box=(55, -66, 615, 715), eyes=(372, 186), star_rot=-12, seed=21, clean_cig=False, cell=6, edgec=11, edgeb=125, star_r=170,
                        gam=0.40, dthr=24, clip=1.2, keep_arm=True, lum=True),
-    "fille":      dict(img="girl", title=["LA", "FILLE"], boxes=[(255, 138, 0), (255, 255, 255), (17, 17, 17), (61, 220, 240)],
-                       box=(130, 110, 480, 611), eyes=(255, 293), star_rot=10, seed=33, clean_cig=False, cell=7, edgec=9, edgeb=135),
+    "fille":      dict(img="girl", title=["LA", "FILLE"], boxes=[(30, 100, 200), (250, 80, 150), (255, 150, 30), (255, 224, 60), (17, 17, 17), (255, 255, 255)],
+                       box=(130, 110, 480, 611), eyes=(255, 293), star_rot=10, seed=33, clean_cig=False, cell=7, edgec=9, edgeb=135, lum=True),
 }
 
 
@@ -152,6 +152,7 @@ STRENGTH = {"RubikDirt-Regular.ttf": 0.15, "RubikDistressed-Regular.ttf": 0.2, "
 def ransom(lines, boxes, rng, size_px=205, lum=False):
     """cut-out letters, each in its own box, with its own eroded punk font and colour"""
     rows = []
+    bag = []
     for li, text in enumerate(lines):
         x = 0; items = []
         for ch in text:
@@ -161,7 +162,9 @@ def ransom(lines, boxes, rng, size_px=205, lum=False):
             w, h = r - l, b - t
             pad = rng.randint(18, 28)
             bw, bh = w + 2 * pad, int(size_px * 1.02) + rng.randint(-14, 14)
-            bg = rng.choice(boxes)
+            if not bag:
+                bag = list(boxes); rng.shuffle(bag)
+            bg = bag.pop()
             fg = (17, 17, 17) if sum(bg) > 300 else (255, 255, 255)
             if lum: fg = (17, 17, 17) if (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) > 150 else (255, 255, 255)
             if bg == (17, 17, 17): fg = (255, 255, 255)
