@@ -24,6 +24,8 @@ CARDS = {
     "fils":       dict(img="boy", title=["LE", "FILS"], boxes=[(200, 60, 160), (112, 66, 168), (46, 150, 200), (232, 222, 70), (17, 17, 17), (255, 255, 255)],
                        box=(55, -66, 615, 715), eyes=(372, 186), star_rot=-12, seed=21, clean_cig=False, cell=6, edgec=11, edgeb=125, star_r=170,
                        gam=0.40, dthr=24, clip=1.2, keep_arm=True, lum=True),
+    "fille-v2":   dict(img="girl2", title=["LA", "FILLE"], boxes=[(30, 100, 200), (250, 80, 150), (255, 150, 30), (255, 224, 60), (17, 17, 17), (255, 255, 255)],
+                       box=(80, -20, 490, 888), eyes=(268, 252), star_rot=10, seed=33, clean_cig=False, cell=7, edgec=9, edgeb=135, lum=True, pw=1060, head_top=470),
     "fille":      dict(img="girl", title=["LA", "FILLE"], boxes=[(30, 100, 200), (250, 80, 150), (255, 150, 30), (255, 224, 60), (17, 17, 17), (255, 255, 255)],
                        box=(130, 110, 480, 611), eyes=(255, 293), star_rot=10, seed=33, clean_cig=False, cell=7, edgec=9, edgeb=135, lum=True),
 }
@@ -188,7 +190,7 @@ def ransom(lines, boxes, rng, size_px=205, lum=False):
 def build(name, spec):
     rng = random.Random(spec["seed"])
     crop, mask = load_person(spec["img"], spec["clean_cig"], spec["box"], spec.get("keep_arm", False))
-    PW = 1180; PH = int(PW * crop.shape[0] / crop.shape[1])
+    PW = spec.get('pw', 1180); PH = int(PW * crop.shape[0] / crop.shape[1])
     ink, m = stylize(crop, mask, (PW, PH), spec['cell'], spec['edgec'], spec['edgeb'], spec.get('gam', 0.52), spec.get('dthr', 38), spec.get('clip', 1.8))
 
     # --- paper + grain
@@ -203,6 +205,9 @@ def build(name, spec):
 
     # --- person: shadow, white cut-out border, ink
     ox, oy = (BW - PW) // 2, BH - PH + 24
+    if 'head_top' in spec:
+        _rows = np.where(m.max(axis=1) > 127)[0]
+        oy = spec['head_top'] - (int(_rows.min()) if len(_rows) else 0)
     mk = Image.fromarray(m)
     border = mk.filter(ImageFilter.MaxFilter(25))
     shadow = Image.new("RGBA", (PW, PH), INK + (255,)); shadow.putalpha(border)
