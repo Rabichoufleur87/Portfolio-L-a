@@ -21,23 +21,28 @@ FONTS = [FD + "RubikDirt-Regular.ttf", FD + "RubikDistressed-Regular.ttf", FD + 
 CARDS = {
     "grand-mere": dict(img="grandma", title=["GRAND", "MÈRE"], boxes=[(198, 245, 60), (255, 255, 255), (17, 17, 17), (255, 63, 164)],
                        box=(100, 0, 500, 559), eyes=(300, 207), star_rot=14, seed=7, clean_cig=True, cell=11, edgec=15, edgeb=105),
-    "fils":       dict(img="boy", title=["LE", "FILS"], boxes=[(61, 220, 240), (255, 255, 255), (17, 17, 17), (255, 138, 0)],
-                       box=(105, 10, 610, 714), eyes=(372, 186), star_rot=-12, seed=21, clean_cig=False, cell=6, edgec=11, edgeb=125, star_r=200, gam=0.40, dthr=24, clip=1.2),
+    "fils":       dict(img="boy", title=["LE", "FILS"], boxes=[(200, 60, 160), (112, 66, 168), (46, 150, 200), (232, 222, 70), (17, 17, 17), (255, 255, 255)],
+                       box=(55, -66, 615, 715), eyes=(372, 186), star_rot=-12, seed=21, clean_cig=False, cell=6, edgec=11, edgeb=125, star_r=170,
+                       gam=0.40, dthr=24, clip=1.2, keep_arm=True, lum=True),
     "fille":      dict(img="girl", title=["LA", "FILLE"], boxes=[(255, 138, 0), (255, 255, 255), (17, 17, 17), (61, 220, 240)],
                        box=(130, 110, 480, 611), eyes=(255, 293), star_rot=10, seed=33, clean_cig=False, cell=7, edgec=9, edgeb=135),
 }
 
 
-def load_person(key, clean_cig, box):
+def load_person(key, clean_cig, box, keep_arm=False):
     crop = cv2.imread(D + (f"{key}_crop_clean.png" if clean_cig else f"{key}_crop.png"))
     mask = cv2.imread(D + f"{key}_mask.png", 0)
-    if key == "boy":
+    if key == "boy" and not keep_arm:
         # drop the raised arm so the head and shoulders are not cut by the card edge
         cv2.fillPoly(mask, [np.array([[40, 20], [300, 20], [322, 150], [304, 222], [240, 248], [130, 248], [40, 248]])], 0)
         n, lab, stats, _ = cv2.connectedComponentsWithStats(mask)
         if n > 1:
             k = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA]); mask = np.where(lab == k, 255, 0).astype(np.uint8)
     x0, y0, x1, y1 = box
+    if y0 < 0:   # extra empty space above the head
+        crop = np.vstack([np.full((-y0, crop.shape[1], 3), 214, np.uint8), crop])
+        mask = np.vstack([np.zeros((-y0, mask.shape[1]), np.uint8), mask])
+        y1 -= y0; y0 = 0
     return crop[y0:y1, x0:x1], mask[y0:y1, x0:x1]
 
 
@@ -144,7 +149,7 @@ def erode_glyph(mask, seed, strength):
 STRENGTH = {"RubikDirt-Regular.ttf": 0.15, "RubikDistressed-Regular.ttf": 0.2, "BlackOpsOne-Regular.ttf": 0.9, "PermanentMarker-Regular.ttf": 0.7}
 
 
-def ransom(lines, boxes, rng, size_px=205):
+def ransom(lines, boxes, rng, size_px=205, lum=False):
     """cut-out letters, each in its own box, with its own eroded punk font and colour"""
     rows = []
     for li, text in enumerate(lines):
@@ -158,6 +163,7 @@ def ransom(lines, boxes, rng, size_px=205):
             bw, bh = w + 2 * pad, int(size_px * 1.02) + rng.randint(-14, 14)
             bg = rng.choice(boxes)
             fg = (17, 17, 17) if sum(bg) > 300 else (255, 255, 255)
+            if lum: fg = (17, 17, 17) if (0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2]) > 150 else (255, 255, 255)
             if bg == (17, 17, 17): fg = (255, 255, 255)
             tile = Image.new("RGBA", (bw + 30, bh + 30), (0, 0, 0, 0))
             td = ImageDraw.Draw(tile)
@@ -178,7 +184,7 @@ def ransom(lines, boxes, rng, size_px=205):
 
 def build(name, spec):
     rng = random.Random(spec["seed"])
-    crop, mask = load_person(spec["img"], spec["clean_cig"], spec["box"])
+    crop, mask = load_person(spec["img"], spec["clean_cig"], spec["box"], spec.get("keep_arm", False))
     PW = 1180; PH = int(PW * crop.shape[0] / crop.shape[1])
     ink, m = stylize(crop, mask, (PW, PH), spec['cell'], spec['edgec'], spec['edgeb'], spec.get('gam', 0.52), spec.get('dthr', 38), spec.get('clip', 1.8))
 
@@ -220,7 +226,7 @@ def build(name, spec):
     d = ImageDraw.Draw(paper)
 
     # --- ransom title
-    rows = ransom(spec["title"], spec["boxes"], rng, 205)
+    rows = ransom(spec["title"], spec["boxes"], rng, 205, spec.get("lum", False))
     y = BLEED + 70
     for ri, (rw, items) in enumerate(rows):
         x0 = (BW - rw) / 2 + rng.randint(-30, 30)
