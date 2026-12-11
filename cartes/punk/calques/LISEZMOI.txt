@@ -1,0 +1,16 @@
+CALQUES DES CARTES PUNK (à assembler soi-même)
+
+Pour chaque carte (grand-mere, fils, fille) :
+- <nom>-perso-autocollant.png      : le personnage ENTIER (non coupé), halftone + contour blanc + ombre noire, fond transparent
+- <nom>-perso-seul-sans-contour.png: le personnage ENTIER en halftone seul, sans contour ni ombre (pour faire son propre contour)
+- <nom>-etoile-rose.png            : l'étoile rose sur les yeux, MÊME taille de toile que le personnage : à poser par-dessus, en alignant les bords
+- <nom>-fond-complet.png           : papier gris + gros gribouillis roses + éclaboussures (1380 x 1880 px = carte 1260 x 1760 + 3 mm de fond perdu)
+- <nom>-fond-complet-xl.png        : le même en 2760 x 3760 px (2x), pour agrandir sans perdre en netteté
+- <nom>-gribouillis-roses(.png / -xl.png) : seulement les gribouillis roses, fond transparent
+- <nom>-eclaboussures(.png / -xl.png)     : seulement les éclaboussures noires, fond transparent
+
+Communs : papier-gris(.png / -xl.png) (papier avec grain), petites-etoiles(.png / -xl.png) (étoiles dessinées en bas à gauche).
+
+Échelle : les personnages sont à l'échelle de mes cartes. Une carte = 1260 x 1760 px (63 x 88 mm), donc 20 px par mm.
+Les fonds "xl" sont à 2x : pour les assembler avec un personnage à 100 %, il faut les ramener à 50 % ou agrandir le personnage à 200 %.
+Ordre des calques, du bas vers le haut : fond-complet, personnage (autocollant), étoile rose, petites étoiles.
