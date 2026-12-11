@@ -14,36 +14,29 @@ BW, BH = TW + 2 * BLEED, TH + 2 * BLEED
 PINK = (238, 92, 181)
 INK = (18, 16, 15)
 PAPER_GREY = 214
-FONTS = [
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-    "/usr/share/fonts/truetype/freefont/FreeMonoBold.ttf",
-    "/usr/share/fonts/truetype/crosextra/Caladea-Bold.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
-    "/usr/share/fonts/opentype/inter/InterDisplay-Black.otf",
-    "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-]
+FD = D + "fonts/"
+FONTS = [FD + "RubikDirt-Regular.ttf", FD + "RubikDistressed-Regular.ttf", FD + "RubikDirt-Regular.ttf",
+         FD + "RubikDistressed-Regular.ttf", FD + "BlackOpsOne-Regular.ttf", FD + "PermanentMarker-Regular.ttf"]
 
 CARDS = {
     "grand-mere": dict(img="grandma", title=["GRAND", "MÈRE"], boxes=[(198, 245, 60), (255, 255, 255), (17, 17, 17), (255, 63, 164)],
-                       box=(100, 0, 500, 559), eyes=(300, 207), star_rot=14, seed=7, num="N° 1", clean_cig=True, cell=11, edgec=15, edgeb=105),
+                       box=(100, 0, 500, 559), eyes=(300, 207), star_rot=14, seed=7, clean_cig=True, cell=11, edgec=15, edgeb=105),
     "fils":       dict(img="boy", title=["LE", "FILS"], boxes=[(61, 220, 240), (255, 255, 255), (17, 17, 17), (255, 138, 0)],
-                       box=(250, 30, 610, 546), eyes=(395, 188), star_rot=-12, seed=21, num="N° 2", clean_cig=False, cell=7, edgec=12, edgeb=130, star_r=235),
+                       box=(105, 10, 610, 714), eyes=(372, 186), star_rot=-12, seed=21, clean_cig=False, cell=6, edgec=11, edgeb=125, star_r=200, gam=0.40, dthr=24, clip=1.2),
     "fille":      dict(img="girl", title=["LA", "FILLE"], boxes=[(255, 138, 0), (255, 255, 255), (17, 17, 17), (61, 220, 240)],
-                       box=(130, 110, 480, 611), eyes=(255, 293), star_rot=10, seed=33, num="N° 3", clean_cig=False, cell=7, edgec=9, edgeb=135),
+                       box=(130, 110, 480, 611), eyes=(255, 293), star_rot=10, seed=33, clean_cig=False, cell=7, edgec=9, edgeb=135),
 }
 
 
 def load_person(key, clean_cig, box):
-    crop = cv2.imread(D + f"{key}_crop.png")
+    crop = cv2.imread(D + (f"{key}_crop_clean.png" if clean_cig else f"{key}_crop.png"))
     mask = cv2.imread(D + f"{key}_mask.png", 0)
-    if clean_cig:
-        # remove the cigarette and the smoke (inpainting)
-        m = np.zeros(mask.shape, np.uint8)
-        cv2.fillPoly(m, [np.array([[350, 274], [414, 272], [414, 304], [350, 304]])], 255)
-        cv2.fillPoly(m, [np.array([[404, 222], [476, 222], [476, 332], [404, 332]])], 255)
-        crop = cv2.inpaint(crop, m, 9, cv2.INPAINT_TELEA)
-        cv2.imwrite(D + f"{key}_crop_clean.png", crop)
+    if key == "boy":
+        # drop the raised arm so the head and shoulders are not cut by the card edge
+        cv2.fillPoly(mask, [np.array([[40, 20], [300, 20], [322, 150], [304, 222], [240, 248], [130, 248], [40, 248]])], 0)
+        n, lab, stats, _ = cv2.connectedComponentsWithStats(mask)
+        if n > 1:
+            k = 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA]); mask = np.where(lab == k, 255, 0).astype(np.uint8)
     x0, y0, x1, y1 = box
     return crop[y0:y1, x0:x1], mask[y0:y1, x0:x1]
 
@@ -63,17 +56,17 @@ def halftone(gray, cell=10, gamma=0.85):
     return (d < r)
 
 
-def stylize(crop, mask, size, cell=11, edgec=15, edgeb=105):
+def stylize(crop, mask, size, cell=11, edgec=15, edgeb=105, gam=0.52, dthr=38, clip=1.8):
     pw, ph = size
     g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-    g = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(4, 4)).apply(g)
+    g = cv2.createCLAHE(clipLimit=clip, tileGridSize=(4, 4)).apply(g)
     g = cv2.resize(g, (pw, ph), interpolation=cv2.INTER_CUBIC)
     m = cv2.resize(mask, (pw, ph), interpolation=cv2.INTER_LINEAR)
     m = (cv2.GaussianBlur(m, (0, 0), 1.6) > 127).astype(np.uint8) * 255
     gb = cv2.GaussianBlur(g, (0, 0), 1.6).astype(np.float32)
-    gl = 255.0 * (gb / 255.0) ** 0.52
+    gl = 255.0 * (gb / 255.0) ** gam
     dots = halftone(gl, cell=cell, gamma=1.0)
-    dark = gb < 38
+    dark = gb < dthr
     edge = cv2.adaptiveThreshold(g, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31 if cell < 10 else 41, edgec) == 0
     edge &= gb < edgeb
     edge = cv2.morphologyEx(edge.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)).astype(bool)
@@ -133,17 +126,36 @@ def star_poly(cx, cy, ro, ri, rot):
     return pts
 
 
-def ransom(lines, boxes, rng, size_px=170):
-    """cut-out letters, each in its own box with its own font and colour"""
+def erode_glyph(mask, seed, strength):
+    """rough, eroded edges and bitten holes on a glyph mask (uint8 0/255)"""
+    rs = np.random.RandomState(seed)
+    h, w = mask.shape
+    m = cv2.GaussianBlur(mask.astype(np.float32) / 255.0, (0, 0), 2.0)
+    n1 = cv2.GaussianBlur(rs.rand(h, w).astype(np.float32), (0, 0), 1.5)
+    n2 = cv2.GaussianBlur(rs.rand(h, w).astype(np.float32), (0, 0), 5.0)
+    noise = (n1 - n1.mean()) / (n1.std() + 1e-6) * 0.12 + (n2 - n2.mean()) / (n2.std() + 1e-6) * 0.16
+    out = (m + noise * strength * 1.4) > 0.5
+    sp = rs.rand(h, w) < 0.004 * (0.4 + strength)
+    sp = cv2.dilate(sp.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    out &= ~sp
+    return (out * 255).astype(np.uint8)
+
+
+STRENGTH = {"RubikDirt-Regular.ttf": 0.15, "RubikDistressed-Regular.ttf": 0.2, "BlackOpsOne-Regular.ttf": 0.9, "PermanentMarker-Regular.ttf": 0.7}
+
+
+def ransom(lines, boxes, rng, size_px=205):
+    """cut-out letters, each in its own box, with its own eroded punk font and colour"""
     rows = []
     for li, text in enumerate(lines):
         x = 0; items = []
         for ch in text:
-            font = ImageFont.truetype(rng.choice(FONTS), rng.randint(int(size_px * 0.85), size_px))
+            fpath = rng.choice(FONTS)
+            font = ImageFont.truetype(fpath, rng.randint(int(size_px * 0.82), size_px))
             l, t, r, b = font.getbbox(ch)
             w, h = r - l, b - t
-            pad = rng.randint(16, 26)
-            bw, bh = w + 2 * pad, int(size_px * 1.05) + rng.randint(-12, 12)
+            pad = rng.randint(18, 28)
+            bw, bh = w + 2 * pad, int(size_px * 1.02) + rng.randint(-14, 14)
             bg = rng.choice(boxes)
             fg = (17, 17, 17) if sum(bg) > 300 else (255, 255, 255)
             if bg == (17, 17, 17): fg = (255, 255, 255)
@@ -151,7 +163,12 @@ def ransom(lines, boxes, rng, size_px=170):
             td = ImageDraw.Draw(tile)
             td.rectangle([15 + 10, 15 + 10, 15 + bw + 10, 15 + bh + 10], fill=INK + (255,))          # hard shadow
             td.rectangle([15, 15, 15 + bw, 15 + bh], fill=bg + (255,), outline=INK + (255,), width=6)
-            td.text((15 + pad - l, 15 + (bh - h) // 2 - t), ch, font=font, fill=fg + (255,))
+            # eroded glyph
+            gm = Image.new("L", (bw + 30, bh + 30), 0)
+            ImageDraw.Draw(gm).text((15 + pad - l, 15 + (bh - h) // 2 - t), ch, font=font, fill=255)
+            er = erode_glyph(np.asarray(gm), rng.randint(0, 10 ** 6), STRENGTH[fpath.split("/")[-1]])
+            fgimg = Image.new("RGBA", gm.size, fg + (255,)); fgimg.putalpha(Image.fromarray(er))
+            tile.alpha_composite(fgimg)
             tile = tile.rotate(rng.uniform(-7, 7), expand=True, resample=Image.BICUBIC)
             items.append((x, tile))
             x += tile.width - 16
@@ -163,7 +180,7 @@ def build(name, spec):
     rng = random.Random(spec["seed"])
     crop, mask = load_person(spec["img"], spec["clean_cig"], spec["box"])
     PW = 1180; PH = int(PW * crop.shape[0] / crop.shape[1])
-    ink, m = stylize(crop, mask, (PW, PH), spec['cell'], spec['edgec'], spec['edgeb'])
+    ink, m = stylize(crop, mask, (PW, PH), spec['cell'], spec['edgec'], spec['edgeb'], spec.get('gam', 0.52), spec.get('dthr', 38), spec.get('clip', 1.8))
 
     # --- paper + grain
     base = np.full((BH, BW, 3), PAPER_GREY, np.float32)
@@ -202,22 +219,14 @@ def build(name, spec):
 
     d = ImageDraw.Draw(paper)
 
-    # --- header strip
-    hf = ImageFont.truetype("/usr/share/fonts/truetype/freefont/FreeMonoBold.ttf", 40)
-    d.rectangle([0, 0, BW, BLEED + 96], fill=(246, 246, 243, 255))
-    d.line([(0, BLEED + 96), (BW, BLEED + 96)], fill=INK + (255,), width=5)
-    txt = "LA FAMILLE PUNK  ·  DO IT YOURSELF"
-    tw = d.textlength(txt, font=hf)
-    d.text(((BW - tw) / 2, BLEED + 26), txt, font=hf, fill=INK + (255,))
-
     # --- ransom title
-    rows = ransom(spec["title"], spec["boxes"], rng)
-    y = BLEED + 130
+    rows = ransom(spec["title"], spec["boxes"], rng, 205)
+    y = BLEED + 70
     for ri, (rw, items) in enumerate(rows):
         x0 = (BW - rw) / 2 + rng.randint(-30, 30)
         for (dx, tile) in items:
             paper.alpha_composite(tile, (int(x0 + dx), int(y + rng.randint(-10, 10))))
-        y += 170
+        y += 200
 
     # --- doodle stars bottom-left
     for i, (cx, cy, r) in enumerate([(BLEED + 120, BH - BLEED - 130, 62), (BLEED + 235, BH - BLEED - 80, 40), (BLEED + 100, BH - BLEED - 255, 38)]):
@@ -226,15 +235,6 @@ def build(name, spec):
         d.line(pts + [pts[0]], fill=INK + (255,), width=7, joint="curve")
         for k in range(5):
             d.line([(cx - r * 0.5 + k * r * 0.25, cy - r * 0.3), (cx - r * 0.2 + k * r * 0.25, cy + r * 0.45)], fill=INK + (255,), width=3)
-
-    # --- tape with card number
-    tape = Image.new("RGBA", (330, 96), (0, 0, 0, 0))
-    td = ImageDraw.Draw(tape)
-    td.rectangle([0, 0, 330, 96], fill=(255, 214, 10, 255), outline=INK + (255,), width=5)
-    nf = ImageFont.truetype("/usr/share/fonts/truetype/freefont/FreeMonoBold.ttf", 56)
-    td.text((26, 20), spec["num"] + " / 3", font=nf, fill=INK + (255,))
-    tape = tape.rotate(-5, expand=True, resample=Image.BICUBIC)
-    paper.alpha_composite(tape, (BW - BLEED - 380, BH - BLEED - 170))
 
     # --- splatter and photocopy dirt on top
     spl = Image.new("RGBA", (BW, BH), (0, 0, 0, 0))

@@ -1,6 +1,8 @@
 Cartes punk (grand-mère, fils, fille) : style fanzine, photos en trame de points.
-Les scripts ont servi à les fabriquer (Python avec opencv-python-headless, numpy, pillow).
+Scripts (Python avec opencv-python-headless, numpy, pillow) :
 1. seg.py puis seg2.py : découpent chaque personne (GrabCut) à partir des photos d'origine.
-2. make_cards.py : trame de points, étoile rose, titre en lettres découpées, gribouillis, grain.
+2. retouch.py : retire la cigarette et la fumée de la grand-mère (retouche de la bouche).
+3. make_cards.py : trame de points, étoile rose, titre en lettres découpées érodées, gribouillis, grain.
 Les chemins d'accès sont ceux de la session : à adapter si on les relance.
+Polices du titre (Google Fonts, libres) : Rubik Dirt, Rubik Distressed, Black Ops One (licence OFL), Permanent Marker (Apache 2.0).
 Cartes : 1260 x 1760 px (63 x 88 mm à ~508 dpi). Les fichiers « fond-perdu » ajoutent 3 mm de chaque côté.
