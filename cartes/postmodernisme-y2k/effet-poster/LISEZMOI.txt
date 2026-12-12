@@ -1,0 +1,25 @@
+EFFET « VIEUX POSTER Y2K » DES CARTES POSTMODERNISME
+
+L'effet a 4 parties : texture (grain), plis de papier, poussières, halo lumineux. Il y a en plus le virage de couleurs (bleu-lavande) et les lettres chromées.
+
+A) DANS ILLUSTRATOR, avec les calques (1380 x 1880 px = carte + 3 mm de fond perdu)
+   Empile-les AU-DESSUS de ta carte et de ton texte, du bas vers le haut :
+     1. calque-grain-incrustation.png    mode « Incrustation » (Overlay), opacité 60 à 100 %
+     2. calque-plis-ombre.png            mode Normal, 100 %
+     3. calque-plis-clairs.png           mode Normal, 100 %
+     4. calque-poussieres.png            mode Normal, 100 %
+   Adapte-les à la taille de ton plan de travail. Les plis sont au centre (un vertical, un horizontal), comme sur mes cartes.
+   Limite : le halo lumineux autour des zones claires n'est pas dans les calques. Dans Illustrator : duplique la carte, Effet > Flou > Flou gaussien 16 px,
+   mode « Superposition » ou « Éclaircir », opacité 15 %.
+
+B) AVEC LE SCRIPT sur ta carte exportée en PNG (texture complète, halo compris)
+     pip install numpy opencv-python pillow
+     python effet_poster_y2k.py ma-carte.png ma-carte-poster.png
+   Options :
+     --force 0.6        effet plus léger
+     --seed 2           autre emplacement des poussières
+     --couleurs         ajoute le virage bleu-lavande + peaux orangées. À utiliser sur une PHOTO sans texte : sur une carte déjà mise en couleur, ça change tes couleurs de texte.
+     --chrome texte.png transforme ton texte en lettres bulles chromées. texte.png = un PNG transparent de la taille de la carte où seul ton texte est visible
+                        (le script utilise seulement sa transparence, pas sa couleur)
+
+exemple-texte-chrome.png montre l'effet chromé sur un texte de test.
