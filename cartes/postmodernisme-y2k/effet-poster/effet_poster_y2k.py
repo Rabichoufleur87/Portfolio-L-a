@@ -130,11 +130,11 @@ def detecter_texte(rgb, teinte=96, teinte_contour=32):
     return cv2.morphologyEx(keep | out, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
 
 
-def chrome_sur_carte(rgb, seed=1, echelle=2, force=1.0, teinte=96, teinte_contour=32):
+def chrome_sur_carte(rgb, seed=1, echelle=2, force=1.0, teinte=96, teinte_contour=32, masque=None):
     """remplace le texte de la carte par des lettres chromées ; le reste de la carte n'est pas touché"""
     rs = np.random.RandomState(seed)
     h0, w0 = rgb.shape[:2]
-    m0 = detecter_texte(rgb, teinte, teinte_contour).astype(np.float32)
+    m0 = (masque if masque is not None else detecter_texte(rgb, teinte, teinte_contour)).astype(np.float32)
     w, h = w0 * echelle, h0 * echelle
     up = cv2.resize(rgb, (w, h), interpolation=cv2.INTER_LANCZOS4).astype(np.float32) / 255.0
     A = cv2.resize(m0, (w, h), interpolation=cv2.INTER_CUBIC)
