@@ -13,7 +13,7 @@ FONT = D + "fonts/BagelFatOne-Regular.ttf"
 
 # face boxes from the detector (x, y, w, h); K = region width / face width; ey = height of the face centre on the card
 PEOPLE = {
-    "grand-mere": dict(f="116.jpg", face=(278, 126, 97, 97), K=2.55, cy=0.56, title="GRANDMA", seed=3),
+    "grand-mere": dict(f="116.jpg", face=(278, 126, 97, 97), K=1.95, cy=0.58, title="GRANDMA", seed=3),
     "mere":       dict(f="118.jpg", face=(183, 70, 74, 74),  K=2.6, cy=0.56, title="MOM", seed=5),
     "pere":       dict(f="117.jpg", face=(171, 112, 103, 103), K=2.5, cy=0.56, title="DAD", seed=7),
 }
@@ -30,6 +30,15 @@ def sr_up(im):
 
 
 def crop_photo(spec):
+    ck = D + "cache_" + spec["f"] + f"_{spec['K']}_{spec['cy']}.npy"
+    if os.path.exists(ck):
+        return np.load(ck)
+    out = _crop_photo(spec)
+    np.save(ck, out)
+    return out
+
+
+def _crop_photo(spec):
     im = cv2.cvtColor(np.array(Image.open(IMG + spec["f"]).convert("RGB")), cv2.COLOR_RGB2BGR)
     x, y, w, h = spec["face"]
     Wr = w * spec["K"]; Hr = Wr * H / W
@@ -81,10 +90,13 @@ def warp(mask, rs, amp=9, sig=26):
     return cv2.remap(mask, xx + dx, yy + dy, cv2.INTER_LINEAR, borderValue=0)
 
 
-def title_mask(text, rs, target_w=1100, max_cap=360):
+def ref_size(target_w=1100):
     f1 = ImageFont.truetype(FONT, 400)
-    l, t, r, b = f1.getbbox(text)
-    size = int(400 * min(target_w / (r - l), max_cap / (b - t) * 1.0))
+    l, t, r, b = f1.getbbox("GRANDMA")
+    return int(400 * target_w / (r - l))
+
+
+def title_mask(text, rs, size):
     font = ImageFont.truetype(FONT, size)
     # draw letter by letter with a little rotation and vertical jitter, like the poster
     adv, parts = 0, []
@@ -92,7 +104,7 @@ def title_mask(text, rs, target_w=1100, max_cap=360):
         l, t, r, b = font.getbbox(ch)
         gi = Image.new("L", (r - l + 160, b - t + 160), 0)
         ImageDraw.Draw(gi).text((80 - l, 80 - t), ch, font=font, fill=255)
-        gi = gi.rotate(rs.uniform(-5, 5), resample=Image.BICUBIC, expand=True)
+        gi = gi.rotate(rs.uniform(-4, 4), resample=Image.BICUBIC, expand=True)
         parts.append((adv, gi)); adv += int((r - l) * 1.04)
     total = adv + 100
     hh = max(p[1].height for p in parts) + 120
@@ -109,7 +121,7 @@ def style_title(base, mask_small, rs, cy):
     A = np.zeros((H, W), np.float32)
     ox, oy = (W - mw) // 2, int(cy - mh / 2)
     A[oy:oy + mh, ox:ox + mw] = mask_small
-    A = warp(A, rs, 7, 24)
+    A = warp(A, rs, 3.5, 24)
     A = cv2.GaussianBlur(A, (0, 0), 3.0); A = np.clip((A - 0.5) * 6 + 0.5, 0, 1)      # smooth, liquid edges
     hgt = cv2.GaussianBlur(A, (0, 0), 14)
     gx = cv2.Sobel(hgt, cv2.CV_32F, 1, 0, ksize=3) * 9.0; gy = cv2.Sobel(hgt, cv2.CV_32F, 0, 1, ksize=3) * 9.0
@@ -137,6 +149,30 @@ def style_title(base, mask_small, rs, cy):
     out = out * (1 - ring1[..., None]) + np.array([0.84, 0.91, 0.38])[None, None, :] * ring1[..., None]
     out = out * (1 - A[..., None]) + col * A[..., None]
     return out
+
+
+import importlib.util as _iu
+_cs = _iu.spec_from_file_location("chrome", D + "chrome.py"); chrome = _iu.module_from_spec(_cs); _cs.loader.exec_module(chrome)
+_SPR = {}
+PLACE = [("star", 440, (1010, 1580), -14), ("flower", 250, (770, 1645), 15), ("star", 170, (1165, 1335), 28),
+         ("flower", 130, (1175, 1205), -8), ("star", 95, (615, 1575), 40)]
+
+
+def add_chrome(f):
+    for kind, size, (cx, cy), rot in PLACE:
+        if kind not in _SPR: _SPR[kind] = chrome.sprite(kind, 640)
+        sp = _SPR[kind]
+        M = cv2.getRotationMatrix2D((320, 320), rot, size / 640.0)
+        n = int(math.ceil(size * 1.5))
+        M[0, 2] += n / 2 - 320; M[1, 2] += n / 2 - 320
+        w = cv2.warpAffine(sp, M, (n, n), flags=cv2.INTER_AREA if size < 640 else cv2.INTER_LINEAR, borderValue=0)
+        x0, y0 = int(cx + BL - n / 2), int(cy + BL - n / 2)
+        xs, ys = max(0, x0), max(0, y0); xe, ye = min(W, x0 + n), min(H, y0 + n)
+        if xe <= xs or ye <= ys: continue
+        part = w[ys - y0:ye - y0, xs - x0:xe - x0]
+        a = part[..., 3:4]
+        f[ys:ye, xs:xe] = f[ys:ye, xs:xe] * (1 - a) + part[..., :3]
+    return f
 
 
 def creases(f, rs, seed):
@@ -188,8 +224,9 @@ def build(name, spec, with_title, photo):
     rs = np.random.RandomState(spec["seed"])
     f = halation(grade(photo))
     if with_title:
-        m = title_mask(spec["title"], rs)
+        m = title_mask(spec["title"], rs, ref_size())
         f = style_title(f, m, rs, BL + 250)
+    f = add_chrome(f)
     f = creases(f, rs, spec["seed"])
     f = grain_dust(f, rs)
     return Image.fromarray((np.clip(f, 0, 1) * 255).astype(np.uint8))
