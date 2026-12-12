@@ -4,6 +4,7 @@
     python effet_poster_y2k.py carte.png carte-poster.png                 texture seule (grain, plis, poussières, halo)
     python effet_poster_y2k.py carte.png carte-poster.png --couleurs      + virage bleu-lavande / peaux orangées (pour une photo sans texte)
     python effet_poster_y2k.py carte.png carte-poster.png --chrome texte.png   lettres chromées à partir d'un PNG transparent de ton texte
+    python effet_poster_y2k.py carte.png carte-chrome.png --texte-auto   CARTE ENTIÈRE : repère ton texte (bleu-vert à contour jaune) et le met en lettres chromées
     python effet_poster_y2k.py --calques                                  écrit les calques PNG pour Illustrator
 
 Il faut : Python 3, numpy, opencv-python, pillow.   --force 0.6 = plus léger   --seed 2 = autre emplacement des poussières
@@ -80,14 +81,16 @@ def grain_poussieres(f, rs, seed, force=1.0):
     return np.asarray(img.convert("RGB")).astype(np.float32) / 255.0
 
 
-def chrome(f, A, rs):
+def chrome(f, A, rs, warp=3.5):
     """lettres bulles chromées : A = masque du texte (0..1, même taille que la carte)"""
     h, w = f.shape[:2]
     k = max(w, h) / 1880.0
-    dx = cv2.GaussianBlur(rs.rand(h, w).astype(np.float32), (0, 0), 24 * k); dy = cv2.GaussianBlur(rs.rand(h, w).astype(np.float32), (0, 0), 24 * k)
-    dx = (dx - dx.mean()) / (dx.std() + 1e-6) * 3.5 * k; dy = (dy - dy.mean()) / (dy.std() + 1e-6) * 3.5 * k
-    xx, yy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
-    A = cv2.remap(A.astype(np.float32), xx + dx, yy + dy, cv2.INTER_LINEAR, borderValue=0)
+    if warp > 0:
+        dx = cv2.GaussianBlur(rs.rand(h, w).astype(np.float32), (0, 0), 24 * k); dy = cv2.GaussianBlur(rs.rand(h, w).astype(np.float32), (0, 0), 24 * k)
+        dx = (dx - dx.mean()) / (dx.std() + 1e-6) * warp * k; dy = (dy - dy.mean()) / (dy.std() + 1e-6) * warp * k
+        xx, yy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+        A = cv2.remap(A.astype(np.float32), xx + dx, yy + dy, cv2.INTER_LINEAR, borderValue=0)
+    A = A.astype(np.float32)
     A = np.clip((cv2.GaussianBlur(A, (0, 0), 3.0 * k) - 0.5) * 6 + 0.5, 0, 1)
     hgt = cv2.GaussianBlur(A, (0, 0), 14 * k)
     gx = cv2.Sobel(hgt, cv2.CV_32F, 1, 0, ksize=3) * 9.0 / k; gy = cv2.Sobel(hgt, cv2.CV_32F, 0, 1, ksize=3) * 9.0 / k
@@ -110,6 +113,47 @@ def chrome(f, A, rs):
     out = out * (1 - ring2[..., None]) + np.array([0.52, 0.60, 0.80])[None, None, :] * ring2[..., None]
     out = out * (1 - ring1[..., None]) + np.array([0.84, 0.91, 0.38])[None, None, :] * ring1[..., None]
     return out * (1 - A[..., None]) + col * A[..., None]
+
+
+def detecter_texte(rgb, teinte=96, teinte_contour=32):
+    """masque du texte : remplissage de couleur unie (teinte OpenCV 0-179, 96 = bleu-vert) + contour (32 = jaune)"""
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+    H, S, V = hsv[..., 0].astype(int), hsv[..., 1].astype(int), hsv[..., 2].astype(int)
+    fill = ((np.abs(H - teinte) <= 8) & (S > 90) & (V > 60) & (V < 200)).astype(np.uint8)
+    fill = cv2.morphologyEx(fill, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(fill)
+    keep = np.zeros_like(fill)
+    for k in range(1, n):
+        if st[k, cv2.CC_STAT_AREA] > 400: keep[lab == k] = 1
+    near = cv2.dilate(keep, np.ones((13, 13), np.uint8))
+    out = ((np.abs(H - teinte_contour) <= 10) & (S > 120) & (V > 140)).astype(np.uint8) & near
+    return cv2.morphologyEx(keep | out, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+
+
+def chrome_sur_carte(rgb, seed=1, echelle=2, force=1.0, teinte=96, teinte_contour=32):
+    """remplace le texte de la carte par des lettres chromées ; le reste de la carte n'est pas touché"""
+    rs = np.random.RandomState(seed)
+    h0, w0 = rgb.shape[:2]
+    m0 = detecter_texte(rgb, teinte, teinte_contour).astype(np.float32)
+    w, h = w0 * echelle, h0 * echelle
+    up = cv2.resize(rgb, (w, h), interpolation=cv2.INTER_LANCZOS4).astype(np.float32) / 255.0
+    A = cv2.resize(m0, (w, h), interpolation=cv2.INTER_CUBIC)
+    A = np.clip((cv2.GaussianBlur(A, (0, 0), 1.2 * echelle) - 0.5) * 4 + 0.5, 0, 1)
+    A = cv2.dilate(A, np.ones((2 * echelle + 1, 2 * echelle + 1), np.uint8))
+    out = chrome(up, A, rs, warp=0)
+    k = max(w, h) / 1880.0
+    chg = np.clip(np.abs(out - up).max(2) * 4, 0, 1)
+    M = cv2.GaussianBlur(chg, (0, 0), 2 * k)[..., None]
+    # same fold lines as the card (same seed), only over the new lettering
+    lay, dk = plis_masque(1880, 1380, np.random.RandomState(seed), seed)
+    lay = cv2.resize(lay, (w, h)); dk = cv2.resize(dk, (w, h))
+    out = out + (1 - out) * (lay[..., None] * 0.80 * force * M)
+    out = out * (1 - (np.clip(dk * 0.12 * force, 0, 0.2)[..., None] * M))
+    # grain only where the lettering was drawn
+    g = cv2.GaussianBlur(rs.normal(0, 1, (h, w)).astype(np.float32), (0, 0), 0.9 * echelle) * 2.0
+    luma = out @ LUM
+    out = out + (g * 0.058 * force * (0.55 + 0.9 * (1 - np.abs(luma - 0.5) * 1.2)))[..., None] * M
+    return (np.clip(out, 0, 1) * 255).astype(np.uint8)
 
 
 def appliquer(rgb, seed=1, force=1.0, avec_couleurs=False, masque_texte=None):
@@ -143,9 +187,15 @@ if __name__ == "__main__":
     ap.add_argument("--force", type=float, default=1.0); ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--couleurs", action="store_true"); ap.add_argument("--chrome")
     ap.add_argument("--calques", action="store_true")
+    ap.add_argument("--texte-auto", action="store_true", help="carte entière : repère le texte par sa couleur et le remplace par des lettres chromées")
+    ap.add_argument("--echelle", type=int, default=2); ap.add_argument("--teinte", type=int, default=96); ap.add_argument("--teinte-contour", type=int, default=32)
     a = ap.parse_args()
     if a.calques:
         calques(seed=a.seed)
+    elif a.entree and a.sortie and a.texte_auto:
+        im = np.array(Image.open(a.entree).convert("RGB"))
+        Image.fromarray(chrome_sur_carte(im, a.seed, a.echelle, a.force, a.teinte, a.teinte_contour)).save(a.sortie)
+        print("ok", a.sortie)
     elif a.entree and a.sortie:
         im = np.array(Image.open(a.entree).convert("RGB"))
         m = None

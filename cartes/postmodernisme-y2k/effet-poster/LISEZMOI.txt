@@ -23,3 +23,12 @@ B) AVEC LE SCRIPT sur ta carte exportée en PNG (texture complète, halo compris
                         (le script utilise seulement sa transparence, pas sa couleur)
 
 exemple-texte-chrome.png montre l'effet chromé sur un texte de test.
+
+C) CARTE ENTIÈRE AVEC TON TEXTE -> LETTRES CHROMÉES
+     python effet_poster_y2k.py ma-carte.png ma-carte-chrome.png --texte-auto --seed 5
+   Le script repère ton texte par sa couleur (par défaut : remplissage bleu-vert + contour jaune), le remplace par des lettres chromées,
+   et n'ajoute grain et plis que sur les lettres : le reste de la carte n'est pas touché.
+   --seed : 5 pour MOM, 3 pour GRANDMA, 7 pour DAD (c'est ce qui place le pli au même endroit que sur la carte).
+   --echelle 2 : la carte est sortie en 2x (par défaut) pour des bords de lettres lisses ; --echelle 1 garde la taille d'origine.
+   Pour un texte d'une autre couleur : --teinte (couleur du remplissage) et --teinte-contour (couleur du contour), en teinte OpenCV de 0 à 179
+   (jaune ≈ 30, vert ≈ 60, bleu-vert ≈ 96, bleu ≈ 110, rose ≈ 160).
