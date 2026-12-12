@@ -13,6 +13,7 @@ ell = n3.ell
 # per-person settings: size of the stain, how high it goes, size of the openings
 P = {
     "mere":       dict(rough=1.0, edges=(330, 1085), wsc=0.88, top=0.74, eye=(0.255, 0.115), nose=(0.125, 0.165), mouth=(0.27, 0.115)),
+    "pere":       dict(rough=0.8, edges=(345, 1065), wsc=0.95, top=0.80, eye=(0.235, 0.105), nose=(0.115, 0.16), mouth=(0.27, 0.11)),
     "grand-mere": dict(rough=0.62, edges=(480, 1030), wsc=1.00, top=0.84, eye=(0.235, 0.105), nose=(0.115, 0.15), mouth=(0.26, 0.11)),
 }
 
