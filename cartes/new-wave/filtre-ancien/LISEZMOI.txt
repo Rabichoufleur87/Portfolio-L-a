@@ -1,0 +1,22 @@
+FILTRE « VIEILLE PHOTO » DES CARTES NEW WAVE
+
+Il se compose de 5 effets. Dans Illustrator, empile ces calques AU-DESSUS de ta carte (du haut vers le bas) :
+
+ 1. calque-poussieres-rayures-plis.png   mode Normal, opacité 100 %
+ 2. calque-bords-sombres.png             mode Normal, opacité 100 % (pour des bords moins sombres : 60 %)
+ 3. calque-grain-incrustation.png        mode « Incrustation » (Overlay), opacité 60 à 100 %
+ 4. un rectangle plein, couleur #ECCF79  mode Normal, opacité 14 %   -> c'est l'effet « fané » : noirs relevés, contraste réduit, teinte chaude
+ 5. (facultatif) adoucir : duplique ta carte, applique Effet > Flou > Flou gaussien de 2 px, mets la copie à 45 % d'opacité sous les calques
+
+Les calques font 1380 x 1880 px (carte 63 x 88 mm + 3 mm de fond perdu). Mets-les à la taille de ton plan de travail.
+Pour une version plus légère, baisse simplement l'opacité des calques.
+
+Le décalage de couleur (le rouge un peu décalé) n'est pas dans les calques : il demande le script ci-dessous.
+
+AUTRE MÉTHODE : le script filtre_ancien.py applique tout le filtre d'un coup à une image exportée (carte avec tes lettres) :
+    pip install numpy opencv-python pillow
+    python filtre_ancien.py ma-carte.png ma-carte-ancienne.png
+    python filtre_ancien.py ma-carte.png ma-carte-ancienne.png --force 0.6     (filtre plus léger)
+Pour changer l'emplacement des poussières et des rayures : ajoute --seed 2 (ou 3, 4...).
+
+exemple-avant-apres.png montre l'effet sur des lettres.
