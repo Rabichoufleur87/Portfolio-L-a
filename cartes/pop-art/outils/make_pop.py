@@ -12,16 +12,19 @@ W, H = TW + 2 * BL, TH + 2 * BL
 EXT = 2 * W                                                         # extended canvas for the side copies
 
 PEOPLE = {
-    "grand-mere": dict(f="130.jpg", face=(77, 74, 208, 208), fw=0.47, fcy=0.36, seed=3,
+    "grand-mere": dict(f="130.jpg", face=(77, 74, 208, 208), fw=0.30, fcy=0.32, seed=3,
                        bg=(30, 170, 190), left=((60, 18, 70), (238, 92, 40)), right=((50, 20, 90), (214, 60, 150)),
                        stars=[(255, 214, 30), (226, 58, 58), (122, 70, 170), (255, 255, 255), (240, 90, 150), (255, 138, 30)]),
-    "mere":       dict(f="131.jpg", face=(163, 87, 140, 140), fw=0.44, fcy=0.36, seed=5,
+    "mere":       dict(f="131.jpg", face=(163, 87, 140, 140), fw=0.28, fcy=0.32, seed=5,
                        bg=(255, 208, 40), left=((70, 16, 60), (226, 58, 58)), right=((20, 40, 90), (40, 170, 200)),
                        stars=[(226, 58, 58), (122, 70, 170), (40, 170, 200), (255, 255, 255), (240, 90, 150), (255, 138, 30)]),
-    "grand-pere": dict(f="129.webp", face=(237, 111, 184, 184), fw=0.44, fcy=0.36, seed=7,
+    "grand-pere": dict(f="129.webp", face=(237, 111, 184, 184), fw=0.27, fcy=0.32, seed=7,
                        bg=(228, 62, 52), left=((24, 40, 90), (40, 180, 190)), right=((70, 20, 90), (150, 90, 200)),
                        stars=[(255, 214, 30), (40, 170, 200), (255, 255, 255), (240, 90, 150), (122, 70, 170), (255, 138, 30)]),
 }
+
+
+DEF = {"grand-mere": "en", "mere": "us", "grand-pere": "us"}
 
 
 def load(f):
@@ -82,7 +85,11 @@ def ink_and_alpha(spec):
         if st[k, cv2.CC_STAT_AREA] < 90 * (s / 3) ** 2: ink[lab == k] = 0
     yb = int(ty + (ih - fcy) * s)                                          # below the photo: solid black clothes instead of stretched pixels
     if yb < H:
-        ink[yb:, :] = A[yb:, :]
+        cxm = tx
+        half = 0.45 * (xb - xa) / 2
+        xs_ = np.arange(EXT)[None, :]
+        side = (np.abs(xs_ - cxm) > half).astype(np.float32)
+        ink[yb:, :] = (A[yb:, :] * side)
     # black contour around the figure
     edge = cv2.dilate((A > 0.5).astype(np.uint8), np.ones((7, 7), np.uint8)).astype(np.float32) - (A > 0.5).astype(np.float32)
     ink = np.maximum(ink * A, edge * 0.0)
@@ -129,6 +136,36 @@ def flag(code, w, h):
                 cx = w * 0.42 * ((c + (0.5 if r % 2 == 0 else 1.0)) / 6.0); cy = h * 7 / 13 * ((r + 0.7) / 9.4)
                 d.polygon(star_pts(cx, cy, h * 0.026), fill=Wh)
     return np.asarray(im)
+
+
+def flag_layer(code, x0, x1, y0, y1, fy_top, SH):
+    """flag painted over the whole canvas, stripes SH px high (reference proportions)"""
+    layer = np.zeros((H, W, 3), np.float32)
+    bw = x1 - x0
+    if code == "en":
+        layer[:] = (255, 255, 255)
+        b = int(0.14 * bw); cx = int((x0 + x1) / 2)
+        layer[:, cx - b // 2: cx + b // 2] = (206, 17, 38)
+        cy = int(fy_top + 0.62 * (y1 - fy_top) * 0.55)
+        layer[cy - b // 2: cy + b // 2, :] = (206, 17, 38)
+        return layer
+    if code == "us":
+        idx = np.floor((np.arange(H)[:, None] - fy_top) / SH).astype(int)
+        red = (idx % 2 == 0)
+        layer[:] = np.where(red[..., None], np.array([200, 30, 45], np.float32), np.array([255, 255, 255], np.float32))
+        Hc, Wc = 7 * SH, int(0.76 * 13 * SH)
+        cx0 = int(x0 - Wc + 0.14 * bw); cy0 = int(fy_top)
+        im = Image.fromarray(layer.astype(np.uint8)); d = ImageDraw.Draw(im)
+        d.rectangle([cx0, cy0, cx0 + Wc, cy0 + Hc], fill=(35, 55, 150))
+        for r in range(9):
+            cols = 6 if r % 2 == 0 else 5
+            for c in range(cols):
+                sx = cx0 + Wc * ((c + (0.5 if r % 2 == 0 else 1.0)) / 6.0); sy = cy0 + Hc * ((r + 0.7) / 9.4)
+                d.polygon(star_pts(sx, sy, SH * 0.30), fill=(255, 255, 255))
+        return np.asarray(im).astype(np.float32)
+    fl = flag(code, int(x1 - x0), int(y1 - y0)).astype(np.float32)
+    layer[y0:y1, x0:x1] = fl
+    return layer
 
 
 # ---------------- stars and background ----------------
@@ -192,13 +229,8 @@ def build(name, spec, flag_code):
     inkm = cv2.warpAffine(ink, M, (W, H)); Am = cv2.warpAffine(A, M, (W, H))
     ys, xs = np.where(Am > 0.5)
     x0, x1, y0, y1 = max(0, xs.min()), min(W, xs.max() + 1), max(0, ys.min()), min(H, ys.max() + 1)
-    bw, bh = x1 - x0, y1 - y0
-    fx0, fy0 = int(x0 - 0.55 * bw), int(y0 - 0.30 * bh)
-    fl = flag(flag_code, int(x1 - fx0), int(y1 - fy0)).astype(np.float32)
-    fl = cv2.GaussianBlur(fl, (0, 0), 0.8)
-    layer = np.zeros((H, W, 3), np.float32)
-    sx0, sy0 = max(0, fx0), max(0, fy0)
-    layer[sy0:y1, sx0:x1] = fl[sy0 - fy0:, sx0 - fx0:]
+    layer = flag_layer(flag_code, int(x0), int(x1), int(y0), int(y1), int(y0 - 0.3 * 0.043 * H), int(0.043 * H))
+    layer = cv2.GaussianBlur(layer, (0, 0), 0.8)
     black = np.array([22, 18, 26], np.float32)[None, None, :]
     fig = layer * (1 - inkm[..., None]) + black * inkm[..., None]
     base = comp(base, fig, Am)
@@ -212,7 +244,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for name, spec in PEOPLE.items():
         if ONLY and name not in ONLY: continue
-        im = build(name, spec, FLAGS.get(name, "us"))
+        im = build(name, spec, FLAGS.get(name, DEF[name]))
         im.save(OUT + f"{name}-popart-fond-perdu.png")
         im.crop((BL, BL, BL + TW, BL + TH)).save(OUT + f"{name}-popart.png")
-        print("ok", name, FLAGS.get(name, "us"))
+        print("ok", name, FLAGS.get(name, DEF[name]))
