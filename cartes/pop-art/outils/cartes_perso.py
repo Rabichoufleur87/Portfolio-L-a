@@ -11,7 +11,7 @@ canvas = np.full((1080 * K, 1920 * K, 3), 255, np.uint8)
 spec = W.SPEC[name]
 mf = {'grand-pere': W.masks.mask_gp, 'grand-mere': W.masks.mask_gm2}[name]
 ratio = {'grand-pere': float(os.environ.get('R', 0.8)), 'grand-mere': float(os.environ.get('R', 0.82))}[name]
-W.STRICT = (name == 'grand-mere')
+W.STRICT = False
 W.LINE[:] = [float(os.environ.get('L0', 5)), float(os.environ.get('L1', 5))]
 for i, (k, (x0, y0, x1, y1)) in enumerate(cells):
     c = cv2.cvtColor(im[y0:y1, x0:x1], cv2.COLOR_RGB2GRAY)

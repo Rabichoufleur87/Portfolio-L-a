@@ -5,6 +5,7 @@ sys.argv = ['x']
 sp = importlib.util.spec_from_file_location("mp", "../pop/make_pop.py"); mp = importlib.util.module_from_spec(sp); sp.loader.exec_module(mp)
 OUT = 'out/'; N = 1000
 STRICT = False
+CLOTH = {'mere': ('pct', 52), 'grand-pere': ('pct', 52), 'grand-mere': ('adapt', 0)}
 LINE = [9, 8.0]
 INK = np.array([20, 17, 26], np.float32)
 
@@ -60,7 +61,13 @@ def run(name, spec, maskfn, ratio, seed, box=None, osz=None, pals=None):
     dark = np.clip((Gm * ratio - Gs) / 14.0 + 0.5, 0, 1)
     dog = cv2.GaussianBlur(G, (0, 0), sig * 0.8) - cv2.GaussianBlur(G, (0, 0), sig * 2.4)
     line = np.clip((-dog - LINE[0]) / LINE[1], 0, 1)
-    if STRICT: line = np.where(cloth_, np.clip((-dog - 13) / 8.0, 0, 1), line)
+    cl = M & ~((face_ | neck_) & M) & ~(M & ~(face_ | neck_) & hair_)
+    mode, p = CLOTH.get(name, ('none', 0))
+    if mode == 'pct' and cl.any():
+        thr = np.percentile(Gs[cl], p); dark = np.where(cl, np.clip((thr - Gs) / 14.0 + 0.5, 0, 1), dark)
+    elif mode == 'adapt' and cl.any():
+        lm = cv2.GaussianBlur(Gs, (0, 0), 7 * f); dark = np.where(cl, np.clip((lm * 0.94 - Gs) / 6.0 + 0.5, 0, 1), dark)
+    if mode != 'none': line = np.where(cl, np.clip((-dog - 5) / 6.0, 0, 1), line)
     ink = np.maximum(dark, line * 0.9)
     # silkscreen roughness
     n1 = cv2.GaussianBlur(rs.rand(OH, OW).astype(np.float32), (0, 0), 0.5 * f); n1 = (n1 - n1.mean()) / n1.std()
