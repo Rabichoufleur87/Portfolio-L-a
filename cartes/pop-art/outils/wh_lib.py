@@ -31,7 +31,7 @@ def regions(name, shape):
         lipbox = (xx > 150) & (xx < 225) & (yy > 218) & (yy < 244)
     else:
         face = ell(shape, (232, 162), (64, 86)); neck = np.zeros((h, w), bool)
-        hair_lim = (yy < 238) | ((np.abs(xx - 232) > 92) & (yy < 262) & (xx > 118) & (xx < 346)); cloth_y = ~hair_lim
+        hm, bm = masks.LAST; hair_lim = hm & ~bm; cloth_y = ~hair_lim
         lipbox = (xx > 205) & (xx < 262) & (yy > 183) & (yy < 215)
     return face, neck, hair_lim, cloth_y, lipbox
 
@@ -94,7 +94,7 @@ def run(name, spec, maskfn, ratio, seed, box=None, osz=None, pals=None):
 SPEC = mp.PEOPLE
 if __name__ == '__main__':
     JOBS = [('grand-mere', lambda r: mp.person_mask(r, SPEC['grand-mere']['face'], dict(SPEC['grand-mere'])), 0.62),
-            ('mere', masks.mask_mere, 0.66), ('grand-pere', masks.mask_gp, 0.66)]
+            ('mere', masks.mask_mere2, 0.66), ('grand-pere', masks.mask_gp, 0.66)]
     import os; os.makedirs(OUT, exist_ok=True)
     only = sys.argv[1:] if len(sys.argv) > 1 else None
     for name, fn, ratio in JOBS:

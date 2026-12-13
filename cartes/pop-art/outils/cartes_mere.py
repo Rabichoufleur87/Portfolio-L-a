@@ -18,7 +18,7 @@ for i, (k, (x0, y0, x1, y1)) in enumerate(cells):
     mv, s, ml = best; print(k, round(mv, 3), round(s, 2), ml)
     box = (ml[0] / s, ml[1] / s, c.shape[1] / s, c.shape[0] / s)
     osz = ((x1 - x0) * K, (y1 - y0) * K)
-    out = W.run('mere', spec, W.masks.mask_mere, 0.66, spec['seed'], box=box, osz=osz, pals=[W.PAL[i]] * 1)[0]
+    out = W.run('mere', spec, W.masks.mask_mere2, 0.66, spec['seed'], box=box, osz=osz, pals=[W.PAL[i]] * 1)[0]
     Image.fromarray(out).save(f'out2/mere-carte-{k}.png')
     canvas[y0 * K:y0 * K + out.shape[0], x0 * K:x0 * K + out.shape[1]] = out
 Image.fromarray(canvas).save('out2/mere-carte-1920x1080-x3.png')
