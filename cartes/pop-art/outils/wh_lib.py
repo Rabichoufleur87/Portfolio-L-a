@@ -30,9 +30,9 @@ def regions(name, shape):
         hair_lim = (yy < 272) & (xx > 52) & (xx < 345) & ~((xx > 292) & (yy > 236)); cloth_y = ~hair_lim
         lipbox = (xx > 150) & (xx < 225) & (yy > 218) & (yy < 244)
     else:
-        face = ell(shape, (232, 162), (64, 86)); neck = np.zeros((h, w), bool)
+        face = polym(shape, [(198,92),(225,86),(262,88),(288,98),(290,125),(286,150),(284,180),(274,208),(258,230),(235,242),(210,236),(192,214),(181,190),(181,160),(184,135),(190,118),(196,104)]); neck = np.zeros((h, w), bool)
         hm, bm = masks.LAST; hair_lim = hm & ~bm; cloth_y = ~hair_lim
-        lipbox = (xx > 205) & (xx < 262) & (yy > 183) & (yy < 215)
+        lipbox = (xx > 205) & (xx < 256) & (yy > 186) & (yy < 214)
     return face, neck, hair_lim, cloth_y, lipbox
 
 def run(name, spec, maskfn, ratio, seed, box=None, osz=None, pals=None):
@@ -50,7 +50,7 @@ def run(name, spec, maskfn, ratio, seed, box=None, osz=None, pals=None):
     M0 = np.float32([[f, 0, -bx * f], [0, f, -by * f]])
     def up(a, interp=cv2.INTER_CUBIC): return cv2.warpAffine(a, M0, (OW, OH), flags=interp, borderMode=cv2.BORDER_REPLICATE)
     G = cv2.createCLAHE(clipLimit=2.4, tileGridSize=(4, 4)).apply(up(g)).astype(np.float32)
-    M = up(m, cv2.INTER_LINEAR).astype(np.float32) / 255; M = cv2.GaussianBlur(M, (0, 0), 1.2 * f / 2); M = (M > 0.5)
+    M = up(m, cv2.INTER_LINEAR).astype(np.float32) / 255; M = cv2.GaussianBlur(M, (0, 0), 1.2 * f / 2); M = (M > 0.5); M = cv2.erode(M.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     face_, neck_, hair_, cloth_, lip_ = [up(a.astype(np.uint8) * 255, cv2.INTER_LINEAR) > 127 for a in (face, neck, hair_lim, cloth_y, lipbox)]
     # ink = dark shadows + fine lines (black silkscreen layer)
     sig = max(1.5, 0.55 * f)
@@ -74,7 +74,7 @@ def run(name, spec, maskfn, ratio, seed, box=None, osz=None, pals=None):
     cloth = M & ~skin & ~hair
     outs = []
     for k, P in enumerate(pals or PAL):
-        dx, dy = (9, 6) if k % 2 == 0 else (-8, 7); dx, dy = dx * f / 2, dy * f / 2
+        dx, dy = (9, 6) if k % 2 == 0 else (-8, 7); dx, dy = 0, 0
         col = np.zeros((OH, OW, 3), np.float32); col[:] = P['bg']
         layer = np.zeros((OH, OW, 3), np.float32)
         layer[hair] = P['hair']; layer[cloth] = P['cloth']; layer[skin] = P['skin']; layer[lips & M] = P['lips']
