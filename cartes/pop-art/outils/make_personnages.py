@@ -7,6 +7,13 @@ import importlib.util
 sp = importlib.util.spec_from_file_location("mp", "/tmp/claude-0/s/317799179840/scratchpad/pop/make_pop.py")
 mp = importlib.util.module_from_spec(sp); sp.loader.exec_module(mp)
 
+sys.path.insert(0, '.')
+import masks
+_orig = mp.person_mask
+MANUAL = {'mere': masks.mask_mere, 'grand-pere': masks.mask_gp}
+CUR = {}
+mp.person_mask = lambda rgb, face, spec=None: MANUAL[CUR['n']](rgb) if CUR['n'] in MANUAL else _orig(rgb, face, spec)
+
 INK = np.array([22, 18, 26], np.uint8)
 NAMES = {"grand-mere": "grand-mere", "mere": "mere", "grand-pere": "grand-pere"}
 
@@ -33,6 +40,7 @@ for name, spec0 in mp.PEOPLE.items():
         "mere": dict(hair=(0.95, 0.95), thr_ratio=0.62, clipw=0.88, clipy=1.0),
         "grand-pere": dict(bgcolor=(130, 75, 28), bgthr=70, thr_ratio=0.62),
     }[name])
+    CUR['n'] = name
     rs = np.random.RandomState(spec["seed"])
     ink, A, _ = mp.ink_and_alpha(spec)
     # recompute where the photo ends, to cut there (no invented clothes)
