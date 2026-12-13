@@ -31,13 +31,44 @@ def load(f):
     return np.array(Image.open(IMG + f).convert("RGB"))
 
 
-def person_mask(rgb, face):
+def person_mask(rgb, face, spec=None):
+    m = _person_mask(rgb, face, spec)
+    spec = spec or {}
+    cs, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)   # fill every hole
+    f = np.zeros_like(m); cv2.drawContours(f, cs, -1, 255, -1); m = f
+    if spec.get('clipw'):
+        x, y, fw, fh = face; cx = x + fw / 2
+        yy = np.arange(m.shape[0])[:, None]; xx = np.arange(m.shape[1])[None, :]
+        keep = (((xx - cx) / (spec["clipw"] * fw)) ** 2 + ((yy - (y + fh * 0.1)) / (fh * 1.12)) ** 2 < 1) | (yy > y + fh * spec.get('clipy', 1.1))
+        # rounded head: also limit above by ellipse-ish taper
+        m = np.where(keep, m, 0).astype(np.uint8)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+        if n > 1:
+            k = 1 + np.argmax(st[1:, cv2.CC_STAT_AREA]); m = np.where(lab == k, 255, 0).astype(np.uint8)
+    return m
+
+
+def _person_mask(rgb, face, spec=None):
+    spec = spec or {}
+    if spec.get('bgcolor') is not None:
+        c = np.array(spec['bgcolor'], np.float32)
+        bg = rgb.astype(np.float32)
+        d = np.linalg.norm(bg - c[None, None, :], axis=2)
+        m = (d > spec.get('bgthr', 60)).astype(np.uint8) * 255
+        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8)); m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
+        n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+        if n > 1:
+            k = 1 + np.argmax(st[1:, cv2.CC_STAT_AREA]); m = np.where(lab == k, 255, 0).astype(np.uint8)
+        return m
+
     h, w = rgb.shape[:2]
     x, y, fw, fh = face
     gc = np.full((h, w), cv2.GC_PR_BGD, np.uint8)
     gc[: int(h * 0.02), :] = cv2.GC_BGD; gc[:, : int(w * 0.02)] = cv2.GC_BGD; gc[:, int(w * 0.98):] = cv2.GC_BGD
     gc[int(y - fh * 0.35):, int(max(0, x - fw * 0.9)):int(min(w, x + fw * 1.9))] = cv2.GC_PR_FGD
     cv2.ellipse(gc, (int(x + fw / 2), int(y + fh / 2)), (int(fw * 0.42), int(fh * 0.55)), 0, 0, 360, cv2.GC_FGD, -1)
+    if spec.get('hair'):
+        cv2.ellipse(gc, (int(x + fw / 2), int(y + fh * 0.15)), (int(fw * spec['hair'][0]), int(fh * spec['hair'][1])), 0, 0, 360, cv2.GC_FGD, -1)
     gc[int(h * 0.94):, int(w * 0.3):int(w * 0.7)] = cv2.GC_FGD
     bgd = np.zeros((1, 65)); fgd = np.zeros((1, 65))
     cv2.grabCut(cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), gc, None, bgd, fgd, 6, cv2.GC_INIT_WITH_MASK)
@@ -53,7 +84,7 @@ def person_mask(rgb, face):
 def ink_and_alpha(spec):
     """returns ink (0..1) and alpha (0..1) on the extended canvas EXT x H, person centred"""
     rgb = load(spec["f"]); ih, iw = rgb.shape[:2]
-    mask = person_mask(rgb, spec["face"])
+    mask = person_mask(rgb, spec["face"], spec)
     fx, fy, fw, fh = spec["face"]
     fcx, fcy = fx + fw / 2, fy + fh / 2
     s = spec["fw"] * W / fw
@@ -70,7 +101,12 @@ def ink_and_alpha(spec):
     sig = max(1.5, 0.55 * s)
     Gs = cv2.GaussianBlur(G, (0, 0), sig)
     inside = A > 0.5
-    thr = np.percentile(Gs[inside], 28)                                  # darkest part of the figure becomes ink
+    if spec.get('thr_ratio'):
+        fm = np.zeros(Gs.shape, bool); cx_, cy_ = int(tx), int(ty); r_ = int(fw * s * 0.3)
+        fm[max(0, cy_ - r_):cy_ + r_, max(0, cx_ - r_):cx_ + r_] = True
+        thr = np.median(Gs[fm & inside]) * spec['thr_ratio']              # relative to the skin tone
+    else:
+        thr = np.percentile(Gs[inside], 28)                              # darkest part of the figure becomes ink
     dark = np.clip((thr - Gs) / 14.0 + 0.5, 0, 1)
     dog = cv2.GaussianBlur(G, (0, 0), sig * 0.8) - cv2.GaussianBlur(G, (0, 0), sig * 2.4)
     lines = np.clip((-dog - 7.0) / 6.0, 0, 1)                            # thin dark lines: eyes, lips, nose, folds
