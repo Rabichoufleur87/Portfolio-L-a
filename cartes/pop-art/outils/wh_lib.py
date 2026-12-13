@@ -22,12 +22,12 @@ def polym(shape, pts):
 def regions(name, shape):
     h, w = shape[:2]; yy, xx = np.mgrid[0:h, 0:w]
     if name == 'grand-pere':
-        face = ell(shape, (328, 205), (91, 104)); neck = polym(shape, [(288, 290), (374, 290), (368, 322), (332, 350), (298, 322)])
-        hair_lim = yy < 300; cloth_y = yy > 300
+        face = polym(shape, [(262,150),(285,118),(330,102),(372,106),(395,125),(402,165),(412,205),(420,225),(412,250),(400,270),(385,295),(365,313),(335,322),(305,315),(285,295),(268,270),(256,245),(244,238),(238,220),(250,205),(256,175)]); neck = polym(shape, [(288, 290), (374, 290), (368, 322), (332, 350), (298, 322)])
+        hair_lim = yy < 262; cloth_y = ~hair_lim
         lipbox = (xx > 296) & (xx < 366) & (yy > 246) & (yy < 270)
     elif name == 'grand-mere':
-        face = ell(shape, (187, 207), (78, 90)); neck = polym(shape, [(145, 280), (235, 280), (218, 332), (192, 388), (165, 340)])
-        hair_lim = (yy < 272) & (xx > 52) & (xx < 345) & ~((xx > 292) & (yy > 236)); cloth_y = ~hair_lim
+        face = polym(shape, [(112,140),(150,134),(200,132),(235,134),(258,142),(262,170),(262,210),(255,240),(240,265),(215,283),(180,282),(150,270),(125,245),(112,215),(108,175)]); neck = polym(shape, [(148,278),(232,272),(224,310),(205,350),(185,386),(165,350),(150,310)])
+        hm, bm = masks.LAST; hair_lim = hm & ~bm; cloth_y = ~hair_lim
         lipbox = (xx > 150) & (xx < 225) & (yy > 218) & (yy < 244)
     else:
         face = polym(shape, [(198,92),(225,86),(262,88),(288,98),(290,125),(286,150),(284,180),(274,208),(258,230),(235,242),(210,236),(192,214),(181,190),(181,160),(184,135),(190,118),(196,104)]); neck = np.zeros((h, w), bool)
@@ -67,7 +67,10 @@ def run(name, spec, maskfn, ratio, seed, box=None, osz=None, pals=None):
     inkb = inkb * M
     # lips: mid-dark pixels inside the lip box
     lips = lip_ & face_ & M & (Gs < Gm * 0.93) & (inkb < 0.5) if name != 'mere' else lip_ & face_ & (Gs < Gm * 0.92)
-    lips = cv2.morphologyEx(lips.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+    lips = cv2.morphologyEx(lips.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    nl, ll, sl, _ = cv2.connectedComponentsWithStats(lips)
+    keep = [i for i in range(1, nl) if sl[i, cv2.CC_STAT_AREA] > 0.0012 * OW * OH]
+    lips = np.isin(ll, keep)
     # region label map
     skin = (face_ | neck_) & M
     hair = M & ~skin & hair_

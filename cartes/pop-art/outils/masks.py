@@ -63,3 +63,27 @@ def mask_mere2(rgb):
     m = smooth(h2 | body, 7)
     n, lab, st, _ = cv2.connectedComponentsWithStats(m); k = 1 + np.argmax(st[1:, cv2.CC_STAT_AREA])
     return np.where(lab == k, 255, 0).astype(np.uint8)
+
+def mask_gm2(rgb):
+    global LAST
+    HP = [(128,48),(160,26),(205,16),(250,24),(285,48),(305,90),(318,140),(328,190),(336,235),(322,258),(290,262),(250,258),(228,268),(205,270),(170,268),(140,270),(112,266),(92,250),(70,215),(64,180),(70,140),(88,100),(108,68)]
+    BODY = [(0,300),(45,284),(105,276),(150,284),(235,276),(300,262),(345,250),(387,250),(387,516),(0,516)]
+    s = 3
+    big = cv2.resize(rgb, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
+    hp = chaikin(HP, 4) * s
+    hair = np.zeros(big.shape[:2], np.uint8); cv2.fillPoly(hair, [hp.astype(np.int32)], 255)
+    band = cv2.dilate(hair, np.ones((29, 29), np.uint8)) > 0; core = cv2.erode(hair, np.ones((21, 21), np.uint8)) > 0
+    gc = np.full(big.shape[:2], cv2.GC_BGD, np.uint8)
+    gc[band] = cv2.GC_PR_BGD; gc[hair > 0] = cv2.GC_PR_FGD; gc[core] = cv2.GC_FGD
+    bg = np.zeros((1, 65)); fg = np.zeros((1, 65))
+    cv2.grabCut(cv2.cvtColor(big, cv2.COLOR_RGB2BGR), gc, None, bg, fg, 6, cv2.GC_INIT_WITH_MASK)
+    gm = np.where((gc == 1) | (gc == 3), 255, 0).astype(np.uint8)
+    gm = cv2.morphologyEx(gm, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)); gm = cv2.GaussianBlur(gm, (0, 0), 3); gm = np.where(gm > 127, 255, 0).astype(np.uint8)
+    h2 = np.where((gm > 0) & band, 255, 0).astype(np.uint8) | (core.astype(np.uint8) * 255)
+    h2 = cv2.resize(h2, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_AREA); h2 = np.where(h2 > 127, 255, 0).astype(np.uint8)
+    body = poly(rgb.shape, BODY)
+    LAST = (h2 > 0, body > 0)
+    extra = poly(rgb.shape, [(112,215),(125,245),(150,270),(180,284),(215,284),(240,268),(255,240),(235,270),(232,276),(148,278)]) | poly(rgb.shape, [(148,270),(236,266),(226,312),(205,352),(185,388),(165,352),(150,312)])
+    m = smooth(h2 | body | extra, 7)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m); k = 1 + np.argmax(st[1:, cv2.CC_STAT_AREA])
+    return np.where(lab == k, 255, 0).astype(np.uint8)
