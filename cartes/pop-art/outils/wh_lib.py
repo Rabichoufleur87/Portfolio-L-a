@@ -4,6 +4,8 @@ sys.path.insert(0, '../popfig'); import masks
 sys.argv = ['x']
 sp = importlib.util.spec_from_file_location("mp", "../pop/make_pop.py"); mp = importlib.util.module_from_spec(sp); sp.loader.exec_module(mp)
 OUT = 'out/'; N = 1000
+STRICT = False
+LINE = [9, 8.0]
 INK = np.array([20, 17, 26], np.float32)
 
 # palettes inspired by the reference (4 panels, different hues/saturations)
@@ -57,7 +59,8 @@ def run(name, spec, maskfn, ratio, seed, box=None, osz=None, pals=None):
     Gs = cv2.GaussianBlur(G, (0, 0), sig); Gm = np.median(Gs[face_ & M]) if (face_ & M).any() else med
     dark = np.clip((Gm * ratio - Gs) / 14.0 + 0.5, 0, 1)
     dog = cv2.GaussianBlur(G, (0, 0), sig * 0.8) - cv2.GaussianBlur(G, (0, 0), sig * 2.4)
-    line = np.clip((-dog - 9) / 8.0, 0, 1)
+    line = np.clip((-dog - LINE[0]) / LINE[1], 0, 1)
+    if STRICT: line = np.where(cloth_, np.clip((-dog - 13) / 8.0, 0, 1), line)
     ink = np.maximum(dark, line * 0.9)
     # silkscreen roughness
     n1 = cv2.GaussianBlur(rs.rand(OH, OW).astype(np.float32), (0, 0), 0.5 * f); n1 = (n1 - n1.mean()) / n1.std()
